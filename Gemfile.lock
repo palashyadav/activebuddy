@@ -1,8 +1,8 @@
 PATH
   remote: .
   specs:
-    active_buddy (0.1.0)
-      activerecord
+    active_buddy (0.2.0)
+      activerecord (>= 6.1)
 
 GEM
   remote: https://rubygems.org/
@@ -37,8 +37,12 @@ GEM
       concurrent-ruby (~> 1.0)
     logger (1.7.0)
     mini_portile2 (2.8.8)
-    minitest (5.25.5)
+    minitest (6.1.0)
+      drb (~> 2.0)
+      prism (>= 1.5, < 3)
     mutex_m (0.3.0)
+    prism (2.3.0)
+    prism (2.3.0-x86_64-linux-gnu)
     rake (13.2.1)
     rspec (3.13.0)
       rspec-core (~> 3.13.0)

@@ -1,112 +1,168 @@
-# 🧠 ActiveBuddy – AI-assisted Model Validator for Rails
+# ActiveBuddy
 
-**ActiveBuddy** is a professional-grade Ruby gem that intelligently analyzes your ActiveRecord models and suggests validations and associations based on column names, data types, constraints, and naming conventions.
+ActiveBuddy is a Ruby gem that helps Rails developers review their ActiveRecord models and database structure.
 
-Perfect for jump-starting new Rails projects with smart, conventional best-practice validations.
+It runs a set of built-in checks against model metadata and can optionally use a local AI model to provide additional suggestions. The goal is to make it easier to spot possible issues with validations, associations, foreign keys and database design.
 
----
+## Features
 
-## 🎯 Features
+- Inspect ActiveRecord model columns, data types and null constraints.
+- Check model associations and their foreign keys.
+- Detect missing foreign key columns and database constraints.
+- Identify association foreign keys that do not have indexes.
+- Review existing Rails validations.
+- Generate structured findings with severity levels and recommendations.
+- Generate audit reports in Markdown or Ruby hash format.
+- Optional AI-powered analysis using Ollama.
+- Run regular audits without an AI model or API key.
+- Analyze model metadata without reading application records.
 
-- ✅ Smart inference of:
-  - `presence`
-  - `uniqueness`
-  - `length`
-  - `numericality`
-  - `format` validations
-- 🧩 Association recommendations:
-  - `belongs_to`, `has_many`, etc.
-- 🔍 Custom rule engine based on Rails conventions and common model types (User, Payment, Account, etc.)
-- 🔮 Expandable AI-based ruleset planned for future updates
+## Requirements
 
----
+- Ruby 3.3 or later
+- ActiveRecord 6.1 or later
+- Ollama (optional, for AI-powered analysis)
 
-## 🛠 Installation
+## Installation
 
-Add this line to your application's Gemfile:
+Add ActiveBuddy to your Gemfile:
 
 ```ruby
-gem 'active_buddy'
+gem "active_buddy"
 ```
 
-And then execute:
+Then run:
 
 ```bash
 bundle install
 ```
 
-Or install it yourself as a standalone gem:
+## Basic usage
 
-```bash
-gem install active_buddy
-```
-
----
-
-## ⚡️ Usage
-
-In your Rails app or console:
+Require the gem and run an audit on an ActiveRecord model:
 
 ```ruby
-require 'active_Buddy'
+require "active_buddy"
 
-analyzer = ActiveBuddy::Analyzer.new(User)
-puts analyzer.suggest_validations
-puts analyzer.suggest_associations
-puts analyzer.quick_audit
+report = ActiveBuddy.analyze(User).audit
+
+puts report.to_markdown
 ```
 
-Output:
+You can also access the health score and structured report:
 
 ```ruby
-validates :email, presence: true
-validates :email, uniqueness: true
-validates :email, format: { with: /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/ }
-validates :name, presence: true
-belongs_to :account
+puts report.score
+
+puts report.to_h
 ```
 
----
+The regular audit uses built-in checks and does not require an AI model.
 
-## ✅ Supported Patterns
+## AI-powered analysis with Ollama
 
-ActiveBuddy automatically picks up and suggests validations based on:
+ActiveBuddy supports optional AI analysis through Ollama. The model runs locally, so you do not need an external AI API key.
 
-| Field Pattern       | Suggested Validations |
-|---------------------|------------------------|
-| `email`             | format, presence, uniqueness |
-| `phone`, `mobile`   | phone format |
-| `name`, `title`     | presence, length |
-| `password`          | length (>= 6) |
-| `age`, `count`, `qty` | numericality (integer) |
-| `price`, `amount`   | numericality (>= 0) |
-| `bio`, `description`| length (max 1000) |
-| `status`, `role`, `type` | presence |
+First, install Ollama from:
 
-Also detects and formats associations from ActiveRecord relationships.
+https://ollama.com/
 
-
-🔍 Auditing model: User
-  Fields detected: id, email, password, account_id, created_at, updated_at
-
-  ✅ Suggested Validations:
-  validates :email, presence: true
-  validates :email, uniqueness: true
-
-  🔗 Suggested Associations:
-  belongs_to :account
-
-  💡 Tips:
-  - Consider adding presence validations for key fields.
-  - Add associations if your model connects to others (like belongs_to, has_many).
-
-
----
-
-## 🧪 Run Specs
+Pull the model:
 
 ```bash
-bundle exec rspec
+ollama pull qwen2.5-coder:3b
 ```
 
----
+Make sure the Ollama service is running:
+
+```bash
+ollama serve
+```
+
+If Ollama is already running as a background service, you do not need to start it again.
+
+Enable AI analysis in your Rails application:
+
+```ruby
+ActiveBuddy.configure do |config|
+  config.ai_enabled = true
+  config.ai_provider = :ollama
+  config.ai_model = "qwen2.5-coder:3b"
+  config.ollama_url = "http://localhost:11434"
+  config.ollama_timeout = 120
+end
+
+report = ActiveBuddy.analyze(User).ai_audit
+
+puts report.to_markdown
+```
+
+AI analysis is optional. If it is disabled, ActiveBuddy continues to run its built-in checks.
+
+## Configuration
+
+| Setting | Default | Description |
+|---|---|---|
+| `ai_enabled` | `false` | Enables or disables AI analysis |
+| `ai_provider` | `:ollama` | AI provider |
+| `ai_model` | `"qwen2.5-coder:3b"` | Ollama model name |
+| `ollama_url` | `"http://localhost:11434"` | Ollama server URL |
+| `ollama_timeout` | `120` | Request timeout in seconds |
+
+## How it works
+
+ActiveBuddy inspects ActiveRecord model metadata, including:
+
+- Database columns and their types
+- Null constraints and default values
+- Model associations
+- Foreign keys and database indexes
+- Existing Rails validations
+
+The built-in analyzers use this information to generate findings.
+
+When AI analysis is enabled, ActiveBuddy sends the available model metadata to the configured provider and processes the returned suggestions.
+
+AI findings are validated before being included in the report. Some recommendations are filtered when they cannot be supported by the available metadata.
+
+## Privacy
+
+ActiveBuddy does not read application model records as part of its audit.
+
+For AI-powered analysis, model metadata is sent to the local Ollama server. No external AI API is required by the Ollama provider.
+
+Avoid putting credentials, secrets or sensitive information in model or schema metadata.
+
+## Development
+
+Clone the repository and install the dependencies:
+
+```bash
+bundle install
+```
+
+Run the test suite:
+
+```bash
+bundle exec rspec spec/
+```
+
+The Ollama integration test is skipped by default.
+
+To run it explicitly:
+
+```bash
+ACTIVE_BUDDY_OLLAMA=1 bundle exec rspec spec/ollama_integration_spec.rb
+```
+
+Make sure Ollama is running and the configured model has been downloaded before running the integration test.
+
+## Current limitations
+
+- AI recommendations depend on the model being used and may not always be correct.
+- Model metadata alone cannot establish application-specific business rules.
+- AI-generated suggestions should be reviewed before making changes.
+- Query-dependent issues such as N+1 queries cannot be reliably identified from schema metadata alone.
+- The health score is a heuristic and should not be treated as a formal measure of application quality.
+
+ActiveBuddy does not automatically modify application code or database schemas.

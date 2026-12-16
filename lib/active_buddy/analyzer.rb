@@ -1,77 +1,86 @@
-require 'active_record'
+
+# frozen_string_literal: true
+
+require "active_record"
 
 module ActiveBuddy
   class Analyzer
-    EMAIL_REGEX = /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/
-    PHONE_REGEX = /\A\+?[0-9]{7,15}\z/
-
     def initialize(model_class)
+      unless model_class.respond_to?(:columns) &&
+             model_class.respond_to?(:reflect_on_all_associations)
+        raise ArgumentError, "model_class must be an ActiveRecord model"
+      end
+
       @model = model_class
-      @columns = model_class.columns
-      @reflections = model_class.reflect_on_all_associations
     end
 
     def suggest_validations
-      suggestions = []
-
-      @columns.each do |col|
-        name = col.name
-        type = col.type
-        null = col.null
-
-        case name
-        when /email/
-          suggestions << "validates :#{name}, format: { with: #{EMAIL_REGEX.inspect} }"
-          suggestions << "validates :#{name}, presence: true"
-          suggestions << "validates :#{name}, uniqueness: true"
-        when /phone|mobile|contact/
-          suggestions << "validates :#{name}, format: { with: #{PHONE_REGEX.inspect} }"
-        when /password/
-          suggestions << "validates :#{name}, length: { minimum: 6 }"
-        when /name|title/
-          suggestions << "validates :#{name}, presence: true"
-          suggestions << "validates :#{name}, length: { minimum: 2, maximum: 50 }"
-        when /bio|description|summary|notes/
-          suggestions << "validates :#{name}, length: { maximum: 1000 }"
-        when /price|amount|cost|total|balance|fee/
-          suggestions << "validates :#{name}, numericality: { greater_than_or_equal_to: 0 }"
-        when /age|count|quantity|number|size/
-          suggestions << "validates :#{name}, numericality: { only_integer: true, greater_than_or_equal_to: 0 }"
-        when /status|role|type|category/
-          suggestions << "validates :#{name}, presence: true"
-        end
-
-        suggestions << "validates :#{name}, presence: true" if !null && !name.match?(/id|_at$/)
-      end
-
-      suggestions.uniq.sort
+      Analyzers::ValidationAnalyzer.new(@model).call.filter_map(&:recommendation)
     end
 
     def suggest_associations
-      @reflections.map do |assoc|
-        "#{assoc.macro} :#{assoc.name}"
+      @model.reflect_on_all_associations.map do |association|
+        "#{association.macro} :#{association.name}"
       end
     end
 
-    def quick_audit
-      report = []
-      report << "🔍 Auditing model: #{model.name}"
-      report << "Fields detected: #{model.columns.map(&:name).join(', ')}"
-      
-      validations = suggest_validations
-      associations = suggest_associations
+    def audit
+      findings = Analyzers::ValidationAnalyzer.new(@model).call
 
-      report << "\n✅ Suggested Validations:"
-      report += validations.empty? ? ["(none found)"] : validations
-
-      report << "\n🔗 Suggested Associations:"
-      report += associations.empty? ? ["(none found)"] : associations
-
-      report << "\n💡 Tips:"
-      report << "- Consider adding presence validations for key fields."
-      report << "- Add associations if your model connects to others (like belongs_to, has_many)."
-      report.join("\n")
+      Report.new(
+        model_name: @model.name,
+        findings: findings,
+        metadata: Introspection::ModelInspector.new(@model).call
+      )
     end
-    
+
+    def ai_audit
+      config = ActiveBuddy.configuration
+
+      unless config.ai_enabled
+        raise Error, "AI auditing is disabled. Set config.ai_enabled = true."
+      end
+
+      unless config.ai_provider.to_sym == :ollama
+        raise Error, "Unsupported AI provider: #{config.ai_provider}"
+      end
+
+      provider = Providers::Ollama.new(
+        model: config.ai_model,
+        url: config.ollama_url,
+        timeout: config.ollama_timeout
+      )
+
+      metadata = Introspection::ModelInspector.new(@model).call
+
+      ai_findings = Analyzers::AIAnalyzer.new(provider: provider).call(
+        metadata: metadata
+      )
+
+      static_findings = Analyzers::ValidationAnalyzer.new(@model).call
+
+      Report.new(
+        model_name: @model.name,
+        findings: deduplicate_findings(static_findings + ai_findings),
+        metadata: metadata
+      )
+    end
+
+    def deduplicate_findings(findings)
+      findings_by_code = {}
+      findings.each do |finding|
+        existing = findings_by_code[finding.code]
+
+        if existing.nil? || (existing.source == :ai && finding.source != :ai)
+          findings_by_code[finding.code] = finding
+        end
+      end
+
+      findings_by_code.values
+    end
+
+    def quick_audit
+      audit.to_markdown
+    end
   end
 end
