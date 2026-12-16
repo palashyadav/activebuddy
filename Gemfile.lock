@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    active_buddy (0.2.0)
+    active_buddy (0.3.0)
       activerecord (>= 6.1)
 
 GEM
@@ -63,6 +63,7 @@ GEM
     timeout (0.4.3)
     tzinfo (2.0.6)
       concurrent-ruby (~> 1.0)
+    yard (0.9.47)
 
 PLATFORMS
   ruby
@@ -73,6 +74,7 @@ DEPENDENCIES
   rake (~> 13.0)
   rspec (~> 3.0)
   sqlite3
+  yard (~> 0.9)
 
 BUNDLED WITH
    2.5.10

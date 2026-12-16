@@ -5,3 +5,6 @@ log/
 .DS_Store
 *.gem
 .rspec_status
+.yardoc/
+doc/
+active_buddy-*/
